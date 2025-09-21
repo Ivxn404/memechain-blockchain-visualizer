@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Memechain Blockchain Satire Visualizer</title>
+  <style>
+    body {background:#181b25;}
+    #main {margin:36px auto;width:998px;}
+    #chain {box-shadow:0 3px 44px #142c;}
+    #side {background:#23282e;color:#fff;font-family:monospace;width:335px;float:right;height:700px;margin-left:20px;padding:25px;border-radius:18px;}
+    #actions {margin:12px 0;}
+    button {margin:6px 4px; padding:7px 14px; font-size:16px; border-radius:7px; background:#36e6a1; color:#262;}
+    input {padding:3px 8px; font-size:15px;}
+  </style>
+</head>
+<body>
+<div id="main">
+  <canvas id="chain" width="630" height="700"></canvas>
+  <div id="side">
+    <b>Memechain Blockchain Visualizer</b><br>
+    <div id="actions">
+      <input id="memetext" placeholder="Add your meme (10 chars)..." maxlength="18">
+      <button onclick="addMeme()">Add Meme Tx</button>
+      <button onclick="mineBlock()">Mine Block</button>
+      <button onclick="forkChain()">Fork/Spam</button>
+    </div>
+    <div id="summary"></div>
+    <br>
+    <b>Block Forks:</b> <span id="forks"></span><br><br>
+    <b>Top 3 Memes:</b>
+    <ul id="topmemes"></ul>
+  </div>
+</div>
+<script>
+const ctx = document.getElementById('chain').getContext('2d');
+const COLORS = ["#82f7e2","#e368f8","#f6ee7b","#ffaf80","#ff85a6","#91a6ff","#83ffe6","#bf58e8"];
+const RANDOM_MEMES = [
+  "Doge", "Pepe", "Stonks", "Bruh", "ThugLife", "Cheems", "Triggered", "Trivago", "SurprisedPikachu", "MockingSpongebob", "Blursed", "Vibe", "CryLaugh", "Chad", "Karen", "Heckin", "Swole", "GalaxyBrain", "SadKeanu"
+];
+
+// "Blockchain" structure
+let chains = [
+  [{id:0, prevHash:null, memes:[], color:0, fork:0}] // start with genesis
+];
+let mempool = [];
+let blockId = 1;
+
+// Utility
+function randomMeme() {
+  return RANDOM_MEMES[Math.floor(Math.random()*RANDOM_MEMES.length)];
+}
+
+// Mining logic: takes from mempool
+function mineBlock(chainIdx=0) {
+  if(mempool.length===0) for(let i=0;i<3;i++) mempool.push(randomMeme());
+  let memes = [];
+  for(let i=0;i<2+Math.floor(Math.random()*2);i++) {
+    if(mempool.length>0) memes.push(mempool.shift());
+  }
+  const last = chains[chainIdx][chains[chainIdx].length-1];
+  let col = last.color;
+  if(Math.random()<0.44) col = Math.floor(Math.random()*COLORS.length);
+  chains[chainIdx].push({
+    id:blockId++, prevHash:last.id, memes, color:col, fork:chainIdx
+  });
+  render();
+}
+function addMeme(){
+  let meme = document.getElementById('memetext').value.trim();
+  if(!meme) meme = randomMeme();
+  mempool.push(meme.substr(0,18));
+  document.getElementById('memetext').value = "";
+  render();
+}
+function forkChain(){
+  // fork from random block (not last)
+  let chainIdx = Math.floor(Math.random()*chains.length);
+  let refLen = Math.max(2,chains[chainIdx].length-2-Math.floor(Math.random()*2));
+  let forkpoint = chains[chainIdx][refLen-1];
+  let newChain = chains[chainIdx].slice(0,refLen);
+  let col = Math.floor(Math.random()*COLORS.length);
+  newChain.push({
+    id:blockId++, prevHash:forkpoint.id, memes:[randomMeme()], color:col, fork:chains.length
+  });
+  chains.push(newChain);
+  render();
+}
+
+// Mining on timer
+setInterval(()=>{ if(Math.random()<0.47) mineBlock(); }, 2250);
+
+// Render chain(s)
+function render(){
+  ctx.clearRect(0,0,630,700);
+  let yBase = 30, dx = 125;
+  let byChain = chains.map((chain, idx) => [idx, chain.length]);
+  byChain.sort((a,b)=> b[1]-a[1]);
+  chains.forEach((chain, idx) => {
+    let xi = 56+dx*idx, y = yBase;
+    for(let i=0;i<chain.length;i++){
+      let blk = chain[i];
+      ctx.beginPath();
+      ctx.rect(xi-32, y-14, 62, 42);
+      ctx.fillStyle=COLORS[blk.color]; ctx.globalAlpha=0.85;
+      ctx.fill();
+      ctx.strokeStyle="#222";ctx.lineWidth=2.1;ctx.globalAlpha=1;
+      ctx.stroke();
+      // Meme text
+      ctx.font = "15px monospace";ctx.fillStyle="#000";
+      ctx.fillText(blk.memes.join("|"), xi-28, y+12);
+      if(i<chain.length-1){
+        ctx.beginPath(); ctx.moveTo(xi, y+28); ctx.lineTo(xi, y+48);
+        ctx.strokeStyle="#aaa"; ctx.lineWidth=3.5;
+        ctx.stroke();
+      }
+      y += 60;
+    }
+    // Show chain/fork#
+    ctx.font="bold 15px monospace"; ctx.fillStyle="#fff";
+    ctx.fillText("Chain "+idx, xi-18, yBase-8);
+  });
+
+  // Fork stats
+  document.getElementById('forks').textContent = chains.length-1;
+
+  // Top memes
+  let allmemes = [];
+  for(const chain of chains) for(const b of chain) for(const m of b.memes) allmemes.push(m);
+  let count = {};
+  for(let m of allmemes) count[m]=(count[m]||0)+1;
+  let sorted = Object.entries(count).sort((a,b)=>b[1]-a[1]);
+  let list = "";
+  for(let i=0;i<Math.min(sorted.length,3);i++) list += `<li>${sorted[i][0]} <b>x${sorted[i][1]}</b></li>`;
+  document.getElementById('topmemes').innerHTML = list;
+
+  // Block summary
+  document.getElementById('summary').innerHTML =
+    `<b>Blocks:</b> ${chains.map((c,i)=>`Chain ${i}: ${c.length}`).join("  |  ")}<br>
+     <b>Backlog:</b> ${mempool.length} meme(s) in mempool`;
+}
+render();
+</script>
+</body>
+</html>
